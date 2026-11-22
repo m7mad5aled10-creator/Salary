@@ -248,6 +248,13 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
     </div>
   </section>
   <section class="panel" style="margin-top:18px">
+    <h2>نسخة احتياطية</h2>
+    <p class="hint" style="margin-top:0">انسخ النص واحفظه في ملاحظات أو أرسله لنفسك. لو البيانات ضاعت في أي وقت، الصقه هنا واضغط «استرجاع».</p>
+    <textarea id="b-text" rows="4" dir="ltr" placeholder="الصق النسخة الاحتياطية هنا للاسترجاع"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="b-copy">نسخ النسخة الاحتياطية</button><button class="btn ghost" id="b-restore">استرجاع</button></div>
+    <p class="hint" id="b-msg" style="margin-bottom:0"></p>
+  </section>
+  <section class="panel" style="margin-top:18px">
     <h2>طريقة الحساب</h2>
     <p class="hint" style="margin:0;line-height:1.9">
       الصافي = الأساسي × (1 − 1.98% صندوق الزمالة).<br>
@@ -520,11 +527,25 @@ $("q-use").addEventListener("click",function(){$("q-extra").value=$("q-use").dat
 $("q-clear").addEventListener("click",function(){["q-att","q-rest","q-hours","q-extra","q-hol"].forEach(function(id){$(id).value=""});renderQuick()});
 $("s-absded").addEventListener("change",onSetting);$("s-lateded").addEventListener("change",onSetting);
 
+$("b-copy").addEventListener("click",function(){
+  var t=JSON.stringify(state);$("b-text").value=t;$("b-text").select();
+  var ok=function(){$("b-msg").textContent="تم النسخ. احفظه في مكان آمن."};
+  var no=function(){$("b-msg").textContent="النص ظاهر في الخانة. انسخه بإيدك واحفظه."};
+  try{navigator.clipboard.writeText(t).then(ok,no)}catch(e){no()}
+});
+$("b-restore").addEventListener("click",function(){
+  try{var o=JSON.parse($("b-text").value);if(!o||!o.settings||!o.records)throw 0;
+    adopt(o);persist();per=currentPeriodKey();renderAll();$("b-text").value="";
+    $("b-msg").textContent="تم الاسترجاع: "+Object.keys(state.records).length+" يوم."}
+  catch(e){$("b-msg").textContent="النص ده مش نسخة احتياطية صحيحة."}
+});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 load();
 $("f-date").value=iso(new Date());
 renderAll();
 })();
 </script>
+
 
 <script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
 </body></html>
