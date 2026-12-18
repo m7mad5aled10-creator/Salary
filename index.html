@@ -195,7 +195,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
       <button class="btn primary" id="sum-open">الملخص</button>
     </div>
     <div class="counts" id="counts"></div>
-    <p class="hint" style="margin:12px 0 0">زرار «الملخص» بيعمل صورة فيها أيام أذونات السفر والمأموريات والإجازات بتواريخها، وإجمالي ساعات السهر وإجمالي أيام حضور الساحل في الفترة.</p>
+    <p class="hint" style="margin:12px 0 0">زرار «الملخص» بيعمل صورة فيها أيام أذونات السفر والمأموريات والإجازات بتواريخها، وإجمالي ساعات السهر وإجمالي أيام حضور الساحل وإجمالي أيام الإضافي في الفترة.</p>
   </section>
 
   <section class="panel" style="margin-top:18px">
@@ -486,7 +486,7 @@ function renderQuery(){
 }
 
 /* ---------- summary image ---------- */
-var SC={bg:"#ffffff",ink:"#14201f",muted:"#5d6e6b",line:"#e3eae8",accent:"#0d6b63",accentSoft:"#dff0ed",trip:"#6b3fa0",tripSoft:"#ece3f8",warn:"#9a6200",warnSoft:"#fbeccb",ok:"#1f7a45",okSoft:"#dcf1e3",white:"#ffffff"};
+var SC={bg:"#ffffff",ink:"#14201f",muted:"#5d6e6b",line:"#e3eae8",accent:"#0d6b63",accentSoft:"#dff0ed",trip:"#6b3fa0",tripSoft:"#ece3f8",warn:"#9a6200",warnSoft:"#fbeccb",ok:"#1f7a45",okSoft:"#dcf1e3",rest:"#2457b3",restSoft:"#e0e9fa",white:"#ffffff"};
 var SUMF='"IBM Plex Sans Arabic","Tajawal",system-ui,sans-serif';
 var SUMD='"Tajawal","IBM Plex Sans Arabic",system-ui,sans-serif';
 var SUMB={blob:null,url:null,name:""};
@@ -508,7 +508,7 @@ function drawSummary(){
   var dpr=Math.max(2,Math.min(3,window.devicePixelRatio||2));
   var W=760,P=40,HEAD=172,PERIOD=72,ROW=44,NONE=44,TAIL=26,OT=112,FOOT=58;
   function sectH(n){return TAIL+54+(n?n*ROW:NONE)}
-  var H=HEAD+PERIOD+sectH(D.permit.length)+sectH(D.mission.length)+TAIL+OT+TAIL+OT+sectH(D.vac.length)+FOOT;
+  var H=HEAD+PERIOD+sectH(D.permit.length)+sectH(D.mission.length)+TAIL+OT+TAIL+OT+TAIL+OT+sectH(D.vac.length)+FOOT;
   var cv=document.createElement("canvas");
   cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
   var g=cv.getContext("2d");
@@ -561,6 +561,7 @@ function drawSummary(){
   /* totals: overtime + coast days */
   stat("إجمالي ساعات السهر (الأوفر تايم)",c.ot>0?sumHM(c.ot):"لا يوجد",SC.accent,SC.accentSoft);
   stat("إجمالي أيام حضور الساحل",c.attend>0?(c.attend+" يوم"):"لا يوجد",SC.ok,SC.okSoft);
+  stat("إجمالي أيام الإضافي",c.extraDays>0?(c.extraDays+" يوم"):"لا يوجد",SC.rest,SC.restSoft);
   section("أيام الإجازات"+(D.vac.length?" ("+D.vac.length+")":""),D.vac,SC.warn,SC.warnSoft);
   /* footer */
   g.textAlign="center";g.font="500 19px "+SUMF;g.fillStyle=SC.muted;
