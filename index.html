@@ -699,5 +699,19 @@ renderAll();
 </script>
 
 
+<script>/* عدّاد استخدام غير مرئي: يسجّل فتحة + معرّف جهاز عشوائي. لا يعرض شيئًا على الشاشة، ولو فشل يتجاهله ويكمل. */
+(function(){try{
+var R="projects/salary-medo/databases/(default)/documents",P="https://firestore.googleapis.com/v1/"+R;
+var K="AIzaSyDe0QIHGjOKU_pBG-SLxUkNHUI-vDcvxDM";
+var ID=null;try{ID=localStorage.getItem("almortab.did")}catch(e){}
+if(!ID){ID="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,10);try{localStorage.setItem("almortab.did",ID)}catch(e){}}
+var d=new Date(),day="d"+d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2);
+var doc=R+"/usage/s",dev="dev_"+ID;
+var w2={update:{name:doc,fields:{}},updateMask:{fieldPaths:[dev]}};w2.update.fields[dev]={booleanValue:true};
+var body={writes:[
+{transform:{document:doc,fieldTransforms:[{fieldPath:"opens",increment:{integerValue:"1"}},{fieldPath:day,increment:{integerValue:"1"}}]}},
+w2]};
+fetch(P+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),keepalive:true}).catch(function(){});
+}catch(e){}})();</script>
 <script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
 </body></html>
