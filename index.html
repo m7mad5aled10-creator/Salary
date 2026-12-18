@@ -112,6 +112,18 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
 .sw label{margin:0;color:var(--ink);font-size:14px}
 .empty{color:var(--muted)}
 [hidden]{display:none!important}
+/* summary modal */
+.modal{position:fixed;inset:0;z-index:30;background:rgba(10,20,19,.62);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;-webkit-overflow-scrolling:touch}
+.modal[hidden]{display:none!important}
+.sheet{background:var(--surface);border-radius:16px;width:100%;max-width:560px;padding:16px;box-shadow:0 14px 44px rgba(0,0,0,.35)}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.sheet-h b{font-family:var(--f-display);font-size:18px}
+.sheet-b{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.sheet-b img{display:block;width:100%;height:auto}
+.sheet-f{margin-top:14px;display:flex;gap:10px}
+.sheet-f .btn{flex:1}
+.panel-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.panel-h h2{font-size:18px}
 </style>
 
 </head><body>
@@ -178,8 +190,12 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
   </section>
 
   <section class="panel" style="margin-top:18px">
-    <h2>ملخص الأيام</h2>
+    <div class="panel-h">
+      <h2>ملخص الأيام</h2>
+      <button class="btn primary" id="sum-open">الملخص</button>
+    </div>
     <div class="counts" id="counts"></div>
+    <p class="hint" style="margin:12px 0 0">زرار «الملخص» بيعمل صورة فيها أيام أذونات السفر والمأموريات والإجازات بتواريخها، وإجمالي ساعات السهر وإجمالي أيام حضور الساحل في الفترة.</p>
   </section>
 
   <section class="panel" style="margin-top:18px">
@@ -227,6 +243,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
   <section class="panel">
     <h2>المرتب والبدلات</h2>
     <div class="grid">
+      <div><label for="s-name">اسم صاحب المرتب (يظهر في صورة الملخص)</label><input type="text" id="s-name" placeholder="مثلًا: محمد خالد" autocomplete="name"></div>
       <div><label for="s-basic">المرتب الأساسي (شهري)</label><input type="number" inputmode="decimal" id="s-basic" step="any"></div>
       <div><label for="s-allow">بدل الانتقال والاتصال</label><input type="number" inputmode="decimal" id="s-allow" step="any"></div>
       <div><label for="s-coast">بدل الساحل (شهري)</label><input type="number" inputmode="decimal" id="s-coast" step="any"></div>
@@ -267,6 +284,14 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
 </div>
 </main>
 </div>
+<div class="modal" id="sum-modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="صورة الملخص">
+    <div class="sheet-h"><b>الملخص</b><button class="x" id="sum-close">إغلاق</button></div>
+    <div class="sheet-b"><div class="hint" id="sum-load" style="padding:36px;text-align:center">جارٍ تجهيز الصورة…</div><img id="sum-img" alt="صورة الملخص" hidden></div>
+    <div class="sheet-f"><button class="btn primary" id="sum-dl">تحميل الصورة</button><button class="btn ghost" id="sum-share" hidden>مشاركة</button></div>
+    <p class="hint" id="sum-msg" style="margin:10px 0 0"></p>
+  </div>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -282,7 +307,7 @@ var LS="almortab.v2";
 var FUND=1.98; /* خصم صندوق الزمالة % ثابت */
 
 function defaults(){return {
-  settings:{basic:"",allow:"",coast:"",coastDays:21,div:30,rest:8,start:"08:00",end:"17:00",pday:21,absded:true,lateded:false},
+  settings:{name:"",basic:"",allow:"",coast:"",coastDays:21,div:30,rest:8,start:"08:00",end:"17:00",pday:21,absded:true,lateded:false},
   records:{},periods:{}
 };}
 var state=defaults();
@@ -460,6 +485,118 @@ function renderQuery(){
   }).join("");
 }
 
+/* ---------- summary image ---------- */
+var SC={bg:"#ffffff",ink:"#14201f",muted:"#5d6e6b",line:"#e3eae8",accent:"#0d6b63",accentSoft:"#dff0ed",trip:"#6b3fa0",tripSoft:"#ece3f8",warn:"#9a6200",warnSoft:"#fbeccb",ok:"#1f7a45",okSoft:"#dcf1e3",white:"#ffffff"};
+var SUMF='"IBM Plex Sans Arabic","Tajawal",system-ui,sans-serif';
+var SUMD='"Tajawal","IBM Plex Sans Arabic",system-ui,sans-serif';
+var SUMB={blob:null,url:null,name:""};
+
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function sumStamp(){var d=new Date(),h=d.getHours(),ap=h<12?"ص":"م",hh=h%12||12;return d.getDate()+" "+MONTHS[d.getMonth()]+" "+d.getFullYear()+" · "+hh+":"+pad(d.getMinutes())+" "+ap}
+function sumHM(m){m=Math.round(m);var h=Math.floor(m/60),mi=m%60;if(!m)return "";if(!h)return mi+" دقيقة";if(!mi)return h+" ساعة";return h+" ساعة و"+mi+" دقيقة"}
+function sumDay(d){return DOW[d.getDay()]+" "+d.getDate()+" "+MONTHS[d.getMonth()]+" "+d.getFullYear()}
+function sumDayShort(d){return DOW[d.getDay()]+" "+d.getDate()+" "+MONTHS[d.getMonth()]}
+
+function summaryData(){
+  var R=periodRange(per.y,per.m),pk=per.y+"-"+per.m,c=compute(R,(state.periods[pk]||{}).hol);
+  function pick(st){return c.days.filter(function(x){return x.rec&&x.rec.status===st}).map(function(x){return x.date})}
+  return {R:R,c:c,permit:pick("إذن سفر"),mission:pick("مأمورية سفر"),vac:pick("إجازة")};
+}
+
+function drawSummary(){
+  var D=summaryData(),c=D.c,S=state.settings;
+  var dpr=Math.max(2,Math.min(3,window.devicePixelRatio||2));
+  var W=760,P=40,HEAD=172,PERIOD=72,ROW=44,NONE=44,TAIL=26,OT=112,FOOT=58;
+  function sectH(n){return TAIL+54+(n?n*ROW:NONE)}
+  var H=HEAD+PERIOD+sectH(D.permit.length)+sectH(D.mission.length)+TAIL+OT+TAIL+OT+sectH(D.vac.length)+FOOT;
+  var cv=document.createElement("canvas");
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  var g=cv.getContext("2d");
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.textBaseline="middle";g.direction="rtl";g.textAlign="right";
+  g.fillStyle=SC.bg;g.fillRect(0,0,W,H);
+  /* header */
+  g.fillStyle=SC.accent;g.fillRect(0,0,W,HEAD);
+  g.fillStyle=SC.white;g.font="800 50px "+SUMD;g.fillText("المرتب",W-P,60);
+  g.fillStyle="rgba(255,255,255,.82)";g.font="500 23px "+SUMF;g.fillText("ملخص الفترة",W-P,108);
+  var nm=(S.name||"").trim();
+  if(nm){g.fillStyle=SC.white;g.font="700 25px "+SUMF;g.fillText(nm,W-P,146)}
+  /* period */
+  g.fillStyle=SC.accentSoft;g.fillRect(0,HEAD,W,PERIOD);
+  g.fillStyle=SC.accent;g.font="700 25px "+SUMF;
+  g.fillText("من "+sumDay(D.R.start)+" إلى "+sumDay(D.R.end),W-P,HEAD+PERIOD/2+1);
+  var y=HEAD+PERIOD;
+
+  function section(title,items,color,soft){
+    y+=TAIL;
+    g.font="700 27px "+SUMF;
+    var tw=g.measureText(title).width,pw=tw+40,ph=44;
+    rr(g,W-P-pw,y,pw,ph,12);g.fillStyle=soft;g.fill();
+    g.fillStyle=color;g.textAlign="right";g.fillText(title,W-P-20,y+ph/2+1);
+    y+=ph+10;
+    if(!items.length){
+      g.font="500 24px "+SUMF;g.fillStyle=SC.muted;g.fillText("لا يوجد",W-P-4,y+18);
+      y+=NONE;
+    }else{
+      items.forEach(function(d){
+        g.beginPath();g.arc(W-P-9,y+20,5.5,0,Math.PI*2);g.fillStyle=color;g.fill();
+        g.font="500 25px "+SUMF;g.fillStyle=SC.ink;g.fillText(sumDayShort(d),W-P-28,y+20);
+        g.strokeStyle=SC.line;g.lineWidth=1;g.beginPath();g.moveTo(P,y+ROW-2);g.lineTo(W-P,y+ROW-2);g.stroke();
+        y+=ROW;
+      });
+    }
+  }
+  function stat(label,value,color,soft){
+    y+=TAIL;
+    rr(g,P,y,W-2*P,OT,16);g.fillStyle=soft;g.fill();
+    g.textAlign="right";g.font="600 23px "+SUMF;g.fillStyle=SC.muted;
+    g.fillText(label,W-P-24,y+34);
+    g.font="800 44px "+SUMD;g.fillStyle=color;
+    g.fillText(value,W-P-24,y+76);
+    y+=OT;
+  }
+
+  section("أيام أذونات السفر"+(D.permit.length?" ("+D.permit.length+")":""),D.permit,SC.trip,SC.tripSoft);
+  section("أيام مأموريات السفر"+(D.mission.length?" ("+D.mission.length+")":""),D.mission,SC.trip,SC.tripSoft);
+  /* totals: overtime + coast days */
+  stat("إجمالي ساعات السهر (الأوفر تايم)",c.ot>0?sumHM(c.ot):"لا يوجد",SC.accent,SC.accentSoft);
+  stat("إجمالي أيام حضور الساحل",c.attend>0?(c.attend+" يوم"):"لا يوجد",SC.ok,SC.okSoft);
+  section("أيام الإجازات"+(D.vac.length?" ("+D.vac.length+")":""),D.vac,SC.warn,SC.warnSoft);
+  /* footer */
+  g.textAlign="center";g.font="500 19px "+SUMF;g.fillStyle=SC.muted;
+  g.fillText("برنامج المرتب · اتولدت "+sumStamp(),W/2,y+FOOT/2);
+  return cv;
+}
+
+function closeSummary(){
+  $("sum-modal").hidden=true;document.body.style.overflow="";
+}
+function openSummary(){
+  var D=summaryData();
+  var nm="ملخص-المرتب-"+MONTHS[D.R.start.getMonth()]+"-"+D.R.start.getFullYear()+".png";
+  $("sum-msg").textContent="";$("sum-load").hidden=false;$("sum-img").hidden=true;
+  $("sum-modal").hidden=false;document.body.style.overflow="hidden";
+  function paint(){
+    var cv=drawSummary();
+    cv.toBlob(function(b){
+      if(!b){$("sum-load").textContent="مش قادر أولّد الصورة على الجهاز ده.";return}
+      if(SUMB.url)URL.revokeObjectURL(SUMB.url);
+      SUMB.blob=b;SUMB.url=URL.createObjectURL(b);SUMB.name=nm;
+      $("sum-img").src=SUMB.url;$("sum-load").hidden=true;$("sum-img").hidden=false;
+      var canShare=false;
+      try{canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([b],nm,{type:"image/png"})]}))}catch(e){canShare=false}
+      $("sum-share").hidden=!canShare;
+    },"image/png");
+  }
+  var loads=[];
+  if(document.fonts&&document.fonts.load){
+    loads.push(document.fonts.load('700 27px "IBM Plex Sans Arabic"'));
+    loads.push(document.fonts.load('500 25px "IBM Plex Sans Arabic"'));
+    loads.push(document.fonts.load('800 50px "Tajawal"'));
+  }
+  if(loads.length)Promise.all(loads).then(paint,paint);else paint();
+}
+
 /* ---------- quick calc ---------- */
 function qv(id){return Math.max(0,+$(id).value||0)}
 function renderQuick(){
@@ -484,6 +621,7 @@ function renderQuick(){
 var SFIELDS={basic:"s-basic",allow:"s-allow",coast:"s-coast",coastDays:"s-coastdays",rest:"s-rest",div:"s-div",start:"s-start",end:"s-end",pday:"s-pday"};
 function fillSettings(){
   Object.keys(SFIELDS).forEach(function(k){$(SFIELDS[k]).value=state.settings[k]});
+  $("s-name").value=state.settings.name||"";
   $("s-absded").checked=!!state.settings.absded;$("s-lateded").checked=!!state.settings.lateded;
 }
 function onSetting(){
@@ -526,6 +664,19 @@ Object.keys(SFIELDS).forEach(function(k){$(SFIELDS[k]).addEventListener("input",
 $("q-use").addEventListener("click",function(){$("q-extra").value=$("q-use").dataset.v;renderQuick()});
 $("q-clear").addEventListener("click",function(){["q-att","q-rest","q-hours","q-extra","q-hol"].forEach(function(id){$(id).value=""});renderQuick()});
 $("s-absded").addEventListener("change",onSetting);$("s-lateded").addEventListener("change",onSetting);
+$("s-name").addEventListener("input",function(){state.settings.name=$("s-name").value.trim();persist()});
+$("sum-open").addEventListener("click",openSummary);
+$("sum-close").addEventListener("click",closeSummary);
+$("sum-modal").addEventListener("click",function(e){if(e.target===$("sum-modal"))closeSummary()});
+$("sum-dl").addEventListener("click",function(){
+  if(!SUMB.url){return}
+  var a=document.createElement("a");a.href=SUMB.url;a.download=SUMB.name;document.body.appendChild(a);a.click();a.remove();
+});
+$("sum-share").addEventListener("click",function(){
+  if(!SUMB.blob){return}
+  var f=new File([SUMB.blob],SUMB.name,{type:"image/png"});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:"ملخص المرتب"}).catch(function(){})}
+});
 
 $("b-copy").addEventListener("click",function(){
   var t=JSON.stringify(state);$("b-text").value=t;$("b-text").select();
