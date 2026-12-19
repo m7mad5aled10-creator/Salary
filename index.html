@@ -38,8 +38,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
 .brand h1{font-size:22px;font-weight:800}
 .sync{font-size:12px;color:var(--muted)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--line);padding:4px;border-radius:12px}
-.tabs button{border:0;background:transparent;color:var(--muted);font:600 13px var(--f-body);padding:9px 2px;border-radius:9px;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;background:var(--line);padding:4px;border-radius:12px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:600 12px var(--f-body);padding:9px 1px;border-radius:9px;cursor:pointer;white-space:nowrap}
 .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{padding-top:18px;display:flex;flex-direction:column;gap:18px}
@@ -133,6 +133,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-today" aria-selected="true" data-tab="today">تسجيل اليوم</button>
     <button role="tab" id="tab-query" aria-selected="false" data-tab="query">الاستعلام</button>
+    <button role="tab" id="tab-adv" aria-selected="false" data-tab="adv">السلفة</button>
     <button role="tab" id="tab-quick" aria-selected="false" data-tab="quick">حساب سريع</button>
     <button role="tab" id="tab-set" aria-selected="false" data-tab="set">الإعدادات</button>
   </div>
@@ -217,6 +218,25 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
   </section>
 </div>
 
+<!-- السلفة -->
+<div id="v-adv" class="view" hidden>
+  <section class="panel">
+    <h2>إضافة سلفة</h2>
+    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة وشهر أول خصم. البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الشهر.</p>
+    <div class="grid">
+      <div><label for="a-amount">مبلغ السلفة</label><input type="number" inputmode="decimal" id="a-amount" min="0" step="any" placeholder="مثلًا 10000"></div>
+      <div><label for="a-start">شهر أول خصم</label><input type="month" id="a-start"></div>
+    </div>
+    <div style="margin-top:14px"><label for="a-note">ملاحظة (اختياري)</label><input type="text" id="a-note" placeholder="مثلًا: سلفة شهر ديسمبر"></div>
+    <p class="hint num" id="a-preview" style="margin:10px 0 0"></p>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="a-add">إضافة السلفة</button></div>
+  </section>
+  <section class="panel" style="margin-top:18px">
+    <h2>السلفات</h2>
+    <div id="adv-list"></div>
+  </section>
+</div>
+
 <!-- حساب سريع -->
 <div id="v-quick" class="view" hidden>
   <section class="panel">
@@ -278,7 +298,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
       قيمة اليوم = (الأساسي + البدل) ÷ عدد أيام الشهر. سعر ساعة السهر = قيمة اليوم ÷ 8.<br>
       الراحات المسموحة = الراحات الشهرية (8) + الإجازات الرسمية. أي راحة ما أخدتهاش بتتحسب يوم عمل إضافي بقيمة يوم، وبتتضاف في آخر الفترة.<br>
       بدل الساحل = (بدل الساحل ÷ أيام الساحل) × أيام الحضور، وتشمل إذن السفر والمأمورية.<br>
-      المرتب المستحق = الصافي + البدل + الإضافي + السهر + بدل الساحل − الخصومات.
+      المرتب المستحق = الصافي + البدل + الإضافي + السهر + بدل الساحل − الخصومات (الغياب والتأخير والسلفة).<br>خصم السلفة = مبلغ السلفة ÷ 10، بيتخصم كل شهر من شهر أول خصم لمدة 10 شهور.
     </p>
   </section>
 </div>
@@ -308,7 +328,7 @@ var FUND=1.98; /* خصم صندوق الزمالة % ثابت */
 
 function defaults(){return {
   settings:{name:"",basic:"",allow:"",coast:"",coastDays:21,div:30,rest:8,start:"08:00",end:"17:00",pday:21,absded:true,lateded:false},
-  records:{},periods:{}
+  records:{},periods:{},advances:[]
 };}
 var state=defaults();
 
@@ -336,7 +356,7 @@ function currentPeriodKey(){var t=new Date(),S=state.settings;
   return {y:y,m:m}}
 var per=currentPeriodKey();
 
-function compute(range,hol){
+function compute(range,hol,pk){
   var S=state.settings,c={حضور:0,راحة:0,إجازة:0,غياب:0,"إذن سفر":0,"مأمورية سفر":0,late:0,ot:0,recorded:0,total:0,days:[]};
   for(var d=new Date(range.start);d<=range.end;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)){
     var k=iso(d),r=state.records[k];c.total++;
@@ -358,7 +378,9 @@ function compute(range,hol){
   c.coastPay=c.coastDay*c.attend;
   c.absDed=S.absded?dayVal*c["غياب"]:0;
   c.lateDed=S.lateded?hourVal*c.late/60:0;
-  c.due=c.net+c.allow+c.extra+c.otPay+c.coastPay-c.absDed-c.lateDed;
+  var adv=pk?advDeduction(pk):{total:0,items:[]};
+  c.advDed=adv.total;c.advItems=adv.items;
+  c.due=c.net+c.allow+c.extra+c.otPay+c.coastPay-c.absDed-c.lateDed-c.advDed;
   return c;
 }
 
@@ -374,7 +396,7 @@ function persist(){
 function adopt(o){
   if(!o||!o.settings||!o.records)return;
   var d=defaults();Object.keys(o.records).forEach(function(k){if(o.records[k].status==="إضافي")o.records[k].status="حضور"});
-  state={settings:Object.assign(d.settings,o.settings),records:o.records,periods:o.periods||{}};
+  state={settings:Object.assign(d.settings,o.settings),records:o.records,periods:o.periods||{},advances:Array.isArray(o.advances)?o.advances:[]};
 }
 function load(){
   try{var s=localStorage.getItem(LS);if(s)adopt(JSON.parse(s))}catch(e){}
@@ -446,7 +468,7 @@ function renderRecent(){
 function countCard(cls,n,label){return '<div class="count '+cls+'"><b class="num">'+n+'</b><span>'+label+'</span></div>'}
 function line(label,sub,val,minus){return '<div class="ln'+(minus?' minus':'')+'"><div>'+label+(sub?'<small>'+sub+'</small>':'')+'</div><div class="v">'+(minus?'− ':'')+fmt(val)+'</div></div>'}
 function renderQuery(){
-  var R=periodRange(per.y,per.m),pk=per.y+"-"+per.m,c=compute(R,(state.periods[pk]||{}).hol);
+  var R=periodRange(per.y,per.m),pk=per.y+"-"+per.m,c=compute(R,(state.periods[pk]||{}).hol,pk);
   $("p-hol").value=c.hol||"";$("p-allowed").textContent="الراحات المسموحة في الفترة دي: "+c.allowedRest+" يوم ("+(+state.settings.rest||0)+" + "+c.hol+" إجازة رسمية)";
   $("p-title").textContent="فترة "+MONTHS[per.m];
   $("p-range").textContent="من "+dispDate(R.start)+" إلى "+dispDate(R.end)+" "+R.end.getFullYear();
@@ -472,6 +494,7 @@ function renderQuery(){
     line("بدل الساحل",""+c.attend+" يوم × "+fmt(c.coastDay),c.coastPay)+
     (c.absDed?line("خصم الغياب",""+c["غياب"]+" × "+fmt(c.dayVal),c.absDed,true):"")+
     (c.lateDed?line("خصم التأخير",""+fmtHM(c.late),c.lateDed,true):"")+
+    (c.advDed?line("خصم السلفة",c.advItems.map(function(x){return "الشهر "+(x.row.i+1)+" من 10"+(c.advItems.length>1?" ("+fmt(x.row.amount)+")":"")}).join(" · "),c.advDed,true):"")+
     '<div class="total"><span>المرتب المستحق</span><b>'+fmt(c.due)+'</b></div>';
   $("extras").innerHTML=
     line("الحوافز 25%","25% × (الأساسي "+fmt(+S.basic||0)+" + بدل الانتقال والاتصال "+fmt(+S.allow||0)+")",0.25*((+S.basic||0)+(+S.allow||0)))+
@@ -483,6 +506,67 @@ function renderQuery(){
       return '<td class="num">'+(l?l+" د":"—")+'</td><td class="num">'+(o?fmtHM(o):"—")+'</td><td>'+((r&&r.note)||"")+'</td>';
     });
   }).join("");
+}
+
+/* ---------- advances (السلفة) ---------- */
+function pkAdd(pk,n){
+  var p=pk.split("-"),y=+p[0],m=+p[1]+n;
+  y+=Math.floor(m/12);m=((m%12)+12)%12;
+  return y+"-"+m;
+}
+function pkText(pk){var p=pk.split("-");return MONTHS[+p[1]]+" "+p[0]}
+function advInstallments(a){
+  var amount=+a.amount||0,monthly=Math.round(amount/10*100)/100,rows=[],sum=0;
+  for(var i=0;i<10;i++){
+    var amt=(i===9)?Math.round((amount-sum)*100)/100:monthly;
+    sum=Math.round((sum+amt)*100)/100;
+    rows.push({i:i,pk:pkAdd(a.start,i),amount:amt});
+  }
+  return rows;
+}
+function advDeduction(pk){
+  var out={total:0,items:[]};
+  (state.advances||[]).forEach(function(a){
+    advInstallments(a).forEach(function(r){if(r.pk===pk){out.items.push({a:a,row:r});out.total=Math.round((out.total+r.amount)*100)/100}});
+  });
+  return out;
+}
+function currentPk(){var t=currentPeriodKey();return t.y+"-"+t.m}
+function renderAdvances(){
+  var box=$("adv-list"),A=state.advances||[];
+  if(!A.length){box.innerHTML='<p class="hint" style="margin:0">مفيش سلفات مسجلة. سجّل سلفة من فوق وهتتوزّع على 10 شهور.</p>';return}
+  var now=currentPk();
+  box.innerHTML=A.map(function(a,idx){
+    var rows=advInstallments(a),paid=rows.filter(function(r){return r.pk<now}).length,
+        left=Math.round(rows.reduce(function(sm,r){return r.pk>=now?sm+r.amount:sm},0)*100)/100;
+    var tbl=rows.map(function(r){
+      var st=r.pk<now?"متخصم":(r.pk===now?"الشهر ده":"لسه");
+      return '<tr'+(r.pk===now?' class="today"':'')+'><td class="num">'+pkText(r.pk)+'</td><td class="num">'+fmt(r.amount)+'</td><td>'+st+'</td></tr>';
+    }).join("");
+    return '<div class="slip" style="margin-bottom:18px">'+
+      '<div class="ln"><div>سلفة '+fmt(+a.amount||0)+(a.note?'<small>'+a.note+'</small>':'')+
+      '<small>تبدأ '+pkText(a.start)+' · متخصم '+paid+' من 10 · الباقي '+fmt(left)+'</small></div>'+
+      '<div class="v">'+fmt((+a.amount||0)/10)+' / شهر</div></div>'+
+      '<div class="tw" style="border:0;border-radius:0"><table style="min-width:0"><thead><tr><th>الشهر</th><th>الخصم</th><th>الحالة</th></tr></thead><tbody>'+tbl+'</tbody></table></div>'+
+      '<div class="row" style="padding:10px 14px"><button class="x" data-adv-del="'+idx+'">مسح السلفة</button></div>'+
+    '</div>';
+  }).join("");
+}
+function advPreview(){
+  var amt=+$("a-amount").value||0,st=$("a-start").value;
+  if(!(amt>0)){$("a-preview").textContent="";return}
+  var t="الخصم الشهري: "+fmt(amt/10)+" × 10 شهور = "+fmt(amt);
+  if(/^\d{4}-\d{2}$/.test(st))t+=" · من "+pkText(st)+" إلى "+pkText(pkAdd(st,9));
+  $("a-preview").textContent=t;
+}
+function addAdvance(){
+  var amt=+$("a-amount").value,st=$("a-start").value,note=$("a-note").value.trim();
+  if(!(amt>0)){toast("اكتب مبلغ السلفة");return}
+  if(!/^\d{4}-\d{2}$/.test(st)){toast("اختار شهر أول خصم");return}
+  if(!state.advances)state.advances=[];
+  state.advances.push({id:"a"+Date.now().toString(36),amount:amt,start:st,note:note});
+  $("a-amount").value="";$("a-note").value="";$("a-preview").textContent="";
+  persist();renderAdvances();renderQuery();toast("اتضافت السلفة");
 }
 
 /* ---------- summary image ---------- */
@@ -498,7 +582,7 @@ function sumDay(d){return DOW[d.getDay()]+" "+d.getDate()+" "+MONTHS[d.getMonth(
 function sumDayShort(d){return DOW[d.getDay()]+" "+d.getDate()+" "+MONTHS[d.getMonth()]}
 
 function summaryData(){
-  var R=periodRange(per.y,per.m),pk=per.y+"-"+per.m,c=compute(R,(state.periods[pk]||{}).hol);
+  var R=periodRange(per.y,per.m),pk=per.y+"-"+per.m,c=compute(R,(state.periods[pk]||{}).hol,pk);
   function pick(st){return c.days.filter(function(x){return x.rec&&x.rec.status===st}).map(function(x){return x.date})}
   return {R:R,c:c,permit:pick("إذن سفر"),mission:pick("مأمورية سفر"),vac:pick("إجازة")};
 }
@@ -658,15 +742,16 @@ function onSetting(){
 
 /* ---------- wiring ---------- */
 function showTab(t){
-  ["today","query","quick","set"].forEach(function(n){
+  ["today","query","adv","quick","set"].forEach(function(n){
     $("v-"+n).hidden=n!==t;$("tab-"+n).setAttribute("aria-selected",n===t?"true":"false");
   });
   if(t==="query")renderQuery();
+  if(t==="adv")renderAdvances();
   if(t==="quick")renderQuick();
   window.scrollTo(0,0);
 }
 function editDay(k){setForm(k);showTab("today")}
-function renderAll(){$("first").hidden=!!(+state.settings.basic);fillSettings();setForm($("f-date").value||iso(new Date()));renderRecent();renderQuery()}
+function renderAll(){$("first").hidden=!!(+state.settings.basic);fillSettings();setForm($("f-date").value||iso(new Date()));renderRecent();renderQuery();renderAdvances()}
 
 buildChips();
 $("f-chips").addEventListener("click",function(e){var b=e.target.closest(".chip");if(!b)return;sel=b.dataset.s;
@@ -684,6 +769,13 @@ Object.keys(SFIELDS).forEach(function(k){$(SFIELDS[k]).addEventListener("input",
 $("q-use").addEventListener("click",function(){$("q-extra").value=$("q-use").dataset.v;renderQuick()});
 $("q-clear").addEventListener("click",function(){["q-att","q-rest","q-hours","q-extra","q-hol"].forEach(function(id){$(id).value=""});renderQuick()});
 $("s-absded").addEventListener("change",onSetting);$("s-lateded").addEventListener("change",onSetting);
+$("a-add").addEventListener("click",addAdvance);
+$("a-amount").addEventListener("input",advPreview);$("a-start").addEventListener("change",advPreview);
+$("adv-list").addEventListener("click",function(e){
+  var b=e.target.closest("[data-adv-del]");if(!b)return;
+  var i=+b.dataset.advDel;if(!state.advances||!state.advances[i])return;
+  state.advances.splice(i,1);persist();renderAdvances();renderQuery();toast("اتمسحت السلفة");
+});
 $("s-name").addEventListener("input",function(){state.settings.name=$("s-name").value.trim();persist()});
 $("sum-open").addEventListener("click",openSummary);
 $("sum-close").addEventListener("click",closeSummary);
