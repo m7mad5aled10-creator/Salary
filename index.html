@@ -222,10 +222,10 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
 <div id="v-adv" class="view" hidden>
   <section class="panel">
     <h2>إضافة سلفة</h2>
-    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة والشهر الميلادي اللي يبدأ فيه الخصم (لو اخترت أغسطس، أول خصم يبقى في مرتب أغسطس). البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الشهر.</p>
+    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة وشهر أول قبض: المرتب اللي بيتقبض 1 أغسطس هو مرتب يوليو، فالخصم بيقع على فترة يوليو. البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الشهر.</p>
     <div class="grid">
       <div><label for="a-amount">مبلغ السلفة</label><input type="number" inputmode="decimal" id="a-amount" min="0" step="any" placeholder="مثلًا 10000"></div>
-      <div><label for="a-start">شهر أول خصم</label><input type="month" id="a-start"></div>
+      <div><label for="a-start">شهر أول قبض</label><input type="month" id="a-start"></div>
     </div>
     <div style="margin-top:14px"><label for="a-note">ملاحظة (اختياري)</label><input type="text" id="a-note" placeholder="مثلًا: سلفة شهر ديسمبر"></div>
     <p class="hint num" id="a-preview" style="margin:10px 0 0"></p>
@@ -298,7 +298,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
       قيمة اليوم = (الأساسي + البدل) ÷ عدد أيام الشهر. سعر ساعة السهر = قيمة اليوم ÷ 8.<br>
       الراحات المسموحة = الراحات الشهرية (8) + الإجازات الرسمية. أي راحة ما أخدتهاش بتتحسب يوم عمل إضافي بقيمة يوم، وبتتضاف في آخر الفترة.<br>
       بدل الساحل = (بدل الساحل ÷ أيام الساحل) × أيام الحضور، وتشمل إذن السفر والمأمورية.<br>
-      المرتب المستحق = الصافي + البدل + الإضافي + السهر + بدل الساحل − الخصومات (الغياب والتأخير والسلفة).<br>خصم السلفة = مبلغ السلفة ÷ 10، بيتخصم كل شهر من شهر أول خصم لمدة 10 شهور.
+      المرتب المستحق = الصافي + البدل + الإضافي + السهر + بدل الساحل − الخصومات (الغياب والتأخير والسلفة).<br>خصم السلفة = مبلغ السلفة ÷ 10، بيتخصم كل شهر على مرتب الشهر اللي قبل يوم القبض، لمدة 10 شهور.
     </p>
   </section>
 </div>
@@ -396,10 +396,15 @@ function persist(){
 function adopt(o){
   if(!o||!o.settings||!o.records)return;
   var d=defaults();Object.keys(o.records).forEach(function(k){if(o.records[k].status==="إضافي")o.records[k].status="حضور"});
-  state={settings:Object.assign(d.settings,o.settings),records:o.records,periods:o.periods||{},advances:Array.isArray(o.advances)?o.advances:[],advFix:o.advFix||0};
+  state={settings:Object.assign(d.settings,o.settings),records:o.records,periods:o.periods||{},advances:Array.isArray(o.advances)?o.advances:[],advFix:o.advFix||0,advFix2:o.advFix2||0};
   if(!state.advFix){
     state.advances.forEach(function(a){if(/^\d{4}-\d{2}$/.test(String(a.start||"")))a.start=pkAdd(a.start,-1)});
     state.advFix=1;
+    try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}
+  }
+  if(!state.advFix2){
+    state.advances.forEach(function(a){a.start=pkAdd(pkNorm(a.start),-1)});
+    state.advFix2=1;
     try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}
   }
 }
@@ -520,9 +525,16 @@ function pkAdd(pk,n){
   return y+"-"+m;
 }
 function pkText(pk){var p=pk.split("-");return MONTHS[+p[1]]+" "+p[0]}
-function monthToPk(v){var p=v.split("-");return p[0]+"-"+(+p[1]-1)}
+function monthToPk(v){
+  /* v = شهر القبض (1-based). المرتب اللي بيتقبض أول الشهر ده هو مرتب الشهر اللي قبله */
+  var p=v.split("-"),y=+p[0],m=+p[1]-2;
+  if(m<0){m+=12;y-=1}
+  return y+"-"+m;
+}
 function pkNorm(pk){var p=String(pk||"").split("-");return p[0]+"-"+(+p[1])}
 function pkNum(pk){var p=pkNorm(pk).split("-");return (+p[0])*12+(+p[1])}
+function pkTextN(n){var y=Math.floor(n/12),m=((n%12)+12)%12;return MONTHS[m]+" "+y}
+function payText(pk){return pkTextN(pkNum(pk)+1)}
 function advInstallments(a){
   var amount=+a.amount||0,monthly=Math.round(amount/10*100)/100,rows=[],sum=0,start=pkNorm(a.start);
   for(var i=0;i<10;i++){
@@ -554,7 +566,7 @@ function renderAdvances(){
       '<small>'+(rest>0?"من أصل 10 شهور · الباقي "+fmt(left):"السلفة اتخصمت كلها")+'</small></div>'+
       '<div class="v">'+fmt((+a.amount||0)/10)+' / شهر</div></div>'+
       '<div class="ln"><div>سلفة '+fmt(+a.amount||0)+(a.note?'<small>'+a.note+'</small>':'')+
-      '<small>أول خصم '+pkText(a.start)+' · متخصم '+paid+' من 10</small></div>'+
+      '<small>أول خصم: مرتب '+pkText(a.start)+' (بيتقبض 1 '+payText(a.start)+') · متخصم '+paid+' من 10</small></div>'+
       '<div class="v">'+fmt(+a.amount||0)+'</div></div>'+
       '<div class="row" style="padding:10px 14px"><button class="x" data-adv-del="'+idx+'">مسح السلفة</button></div>'+
     '</div>';
@@ -564,13 +576,13 @@ function advPreview(){
   var amt=+$("a-amount").value||0,st=$("a-start").value;
   if(!(amt>0)){$("a-preview").textContent="";return}
   var t="الخصم الشهري: "+fmt(amt/10)+" × 10 شهور = "+fmt(amt);
-  if(/^\d{4}-\d{2}$/.test(st)){var pk0=monthToPk(st);t+=" · من "+pkText(pk0)+" إلى "+pkText(pkAdd(pk0,9))}
+  if(/^\d{4}-\d{2}$/.test(st)){var pk0=monthToPk(st);t+=" · أول خصم على مرتب "+pkText(pk0)+" (بيتقبض 1 "+payText(pk0)+") · آخر خصم مرتب "+pkText(pkAdd(pk0,9))}
   $("a-preview").textContent=t;
 }
 function addAdvance(){
   var amt=+$("a-amount").value,st=$("a-start").value,note=$("a-note").value.trim();
   if(!(amt>0)){toast("اكتب مبلغ السلفة");return}
-  if(!/^\d{4}-\d{2}$/.test(st)){toast("اختار شهر أول خصم");return}
+  if(!/^\d{4}-\d{2}$/.test(st)){toast("اختار شهر أول قبض");return}
   if(!state.advances)state.advances=[];
   state.advances.push({id:"a"+Date.now().toString(36),amount:amt,start:monthToPk(st),note:note});
   $("a-amount").value="";$("a-note").value="";$("a-preview").textContent="";
