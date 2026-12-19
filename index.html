@@ -508,7 +508,7 @@ function drawSummary(){
   var dpr=Math.max(2,Math.min(3,window.devicePixelRatio||2));
   var W=760,P=40,HEAD=172,PERIOD=72,ROW=44,NONE=44,TAIL=26,OT=112,FOOT=58;
   function sectH(n){return TAIL+54+(n?n*ROW:NONE)}
-  var H=HEAD+PERIOD+sectH(D.permit.length)+sectH(D.mission.length)+TAIL+OT+TAIL+OT+TAIL+OT+sectH(D.vac.length)+FOOT;
+  var H=HEAD+PERIOD+(TAIL+OT)*3+sectH(D.permit.length)+sectH(D.mission.length)+sectH(D.vac.length)+FOOT;
   var cv=document.createElement("canvas");
   cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
   var g=cv.getContext("2d");
@@ -555,13 +555,32 @@ function drawSummary(){
     g.fillText(value,W-P-24,y+76);
     y+=OT;
   }
+  function statPair(a,b){
+    y+=TAIL;
+    var gap=14,cw=(W-2*P-gap)/2,bx=P+cw;
+    rr(g,W-P-cw,y,cw,OT,16);g.fillStyle=a.soft;g.fill();
+    rr(g,P,y,cw,OT,16);g.fillStyle=b.soft;g.fill();
+    g.textAlign="right";
+    var f1=21,f2=21;
+    g.font="600 "+f1+"px "+SUMF;
+    while(g.measureText(a.label).width>cw-36&&f1>15){f1--;g.font="600 "+f1+"px "+SUMF}
+    g.fillStyle=SC.muted;g.fillText(a.label,W-P-18,y+34);
+    g.font="600 "+f2+"px "+SUMF;
+    while(g.measureText(b.label).width>cw-36&&f2>15){f2--;g.font="600 "+f2+"px "+SUMF}
+    g.fillStyle=SC.muted;g.fillText(b.label,bx-18,y+34);
+    g.font="800 40px "+SUMD;
+    g.fillStyle=a.color;g.fillText(a.value,W-P-18,y+78);
+    g.fillStyle=b.color;g.fillText(b.value,bx-18,y+78);
+    y+=OT;
+  }
 
+  /* totals first: attendance | rest side by side, then overtime, then extra days */
+  statPair({label:"إجمالي أيام حضور الساحل",value:c.attend>0?(c.attend+" يوم"):"لا يوجد",color:SC.ok,soft:SC.okSoft},
+           {label:"إجمالي أيام الراحات",value:c["راحة"]>0?(c["راحة"]+" يوم"):"لا يوجد",color:SC.rest,soft:SC.restSoft});
+  stat("إجمالي ساعات السهر (الأوفر تايم)",c.ot>0?sumHM(c.ot):"لا يوجد",SC.accent,SC.accentSoft);
+  stat("إجمالي أيام الإضافي",c.extraDays>0?(c.extraDays+" يوم"):"لا يوجد",SC.trip,SC.tripSoft);
   section("أيام أذونات السفر"+(D.permit.length?" ("+D.permit.length+")":""),D.permit,SC.trip,SC.tripSoft);
   section("أيام مأموريات السفر"+(D.mission.length?" ("+D.mission.length+")":""),D.mission,SC.trip,SC.tripSoft);
-  /* totals: overtime + coast days */
-  stat("إجمالي ساعات السهر (الأوفر تايم)",c.ot>0?sumHM(c.ot):"لا يوجد",SC.accent,SC.accentSoft);
-  stat("إجمالي أيام حضور الساحل",c.attend>0?(c.attend+" يوم"):"لا يوجد",SC.ok,SC.okSoft);
-  stat("إجمالي أيام الإضافي",c.extraDays>0?(c.extraDays+" يوم"):"لا يوجد",SC.rest,SC.restSoft);
   section("أيام الإجازات"+(D.vac.length?" ("+D.vac.length+")":""),D.vac,SC.warn,SC.warnSoft);
   /* footer */
   g.textAlign="center";g.font="500 19px "+SUMF;g.fillStyle=SC.muted;
