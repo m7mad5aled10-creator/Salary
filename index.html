@@ -552,14 +552,18 @@ function advDeduction(pk){
   return out;
 }
 function currentPk(){var t=currentPeriodKey();return t.y+"-"+t.m}
+function paidCutoffN(){
+  /* الفترات اللي مرتبها اتقبض فعلاً: مرتب شهر M بيتقبض 1 من M+1، فالفترة بتتعد متخصمة من أول الشهر اللي بعده */
+  var d=new Date();return d.getFullYear()*12+d.getMonth();
+}
 function renderAdvances(){
   var box=$("adv-list"),A=state.advances||[];
   if(!A.length){box.innerHTML='<p class="hint" style="margin:0">مفيش سلفات مسجلة. سجّل سلفة من فوق وهتتوزّع على 10 شهور.</p>';return}
-  var now=currentPk();
+  var cut=paidCutoffN();
   box.innerHTML=A.map(function(a,idx){
-    var nowN=pkNum(now),rows=advInstallments(a),paid=rows.filter(function(r){return pkNum(r.pk)<nowN}).length,
-        left=Math.round(rows.reduce(function(sm,r){return pkNum(r.pk)>=nowN?sm+r.amount:sm},0)*100)/100;
-    var rest=rows.filter(function(r){return pkNum(r.pk)>=nowN}).length;
+    var rows=advInstallments(a),paid=rows.filter(function(r){return pkNum(r.pk)<cut}).length,
+        left=Math.round(rows.reduce(function(sm,r){return pkNum(r.pk)>=cut?sm+r.amount:sm},0)*100)/100;
+    var rest=rows.filter(function(r){return pkNum(r.pk)>=cut}).length;
     var restTxt=rest>0?("متبقي "+rest+(rest===1?" شهر":" شهور")):"خلصت";
     return '<div class="slip" style="margin-bottom:18px">'+
       '<div class="ln" style="background:var(--accent-soft)"><div><b style="color:var(--accent);font-family:var(--f-display);font-size:17px">'+restTxt+'</b>'+
