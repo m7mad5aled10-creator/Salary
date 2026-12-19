@@ -222,7 +222,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
 <div id="v-adv" class="view" hidden>
   <section class="panel">
     <h2>إضافة سلفة</h2>
-    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة وشهر أول خصم. البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الشهر.</p>
+    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة والشهر الميلادي اللي يبدأ فيه الخصم (لو اخترت أغسطس، أول خصم يبقى في مرتب أغسطس). البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الشهر.</p>
     <div class="grid">
       <div><label for="a-amount">مبلغ السلفة</label><input type="number" inputmode="decimal" id="a-amount" min="0" step="any" placeholder="مثلًا 10000"></div>
       <div><label for="a-start">شهر أول خصم</label><input type="month" id="a-start"></div>
@@ -396,7 +396,12 @@ function persist(){
 function adopt(o){
   if(!o||!o.settings||!o.records)return;
   var d=defaults();Object.keys(o.records).forEach(function(k){if(o.records[k].status==="إضافي")o.records[k].status="حضور"});
-  state={settings:Object.assign(d.settings,o.settings),records:o.records,periods:o.periods||{},advances:Array.isArray(o.advances)?o.advances:[]};
+  state={settings:Object.assign(d.settings,o.settings),records:o.records,periods:o.periods||{},advances:Array.isArray(o.advances)?o.advances:[],advFix:o.advFix||0};
+  if(!state.advFix){
+    state.advances.forEach(function(a){if(/^\d{4}-\d{2}$/.test(String(a.start||"")))a.start=pkAdd(a.start,-1)});
+    state.advFix=1;
+    try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}
+  }
 }
 function load(){
   try{var s=localStorage.getItem(LS);if(s)adopt(JSON.parse(s))}catch(e){}
@@ -515,19 +520,22 @@ function pkAdd(pk,n){
   return y+"-"+m;
 }
 function pkText(pk){var p=pk.split("-");return MONTHS[+p[1]]+" "+p[0]}
+function monthToPk(v){var p=v.split("-");return p[0]+"-"+(+p[1]-1)}
+function pkNorm(pk){var p=String(pk||"").split("-");return p[0]+"-"+(+p[1])}
+function pkNum(pk){var p=pkNorm(pk).split("-");return (+p[0])*12+(+p[1])}
 function advInstallments(a){
-  var amount=+a.amount||0,monthly=Math.round(amount/10*100)/100,rows=[],sum=0;
+  var amount=+a.amount||0,monthly=Math.round(amount/10*100)/100,rows=[],sum=0,start=pkNorm(a.start);
   for(var i=0;i<10;i++){
     var amt=(i===9)?Math.round((amount-sum)*100)/100:monthly;
     sum=Math.round((sum+amt)*100)/100;
-    rows.push({i:i,pk:pkAdd(a.start,i),amount:amt});
+    rows.push({i:i,pk:pkAdd(start,i),amount:amt});
   }
   return rows;
 }
 function advDeduction(pk){
   var out={total:0,items:[]};
   (state.advances||[]).forEach(function(a){
-    advInstallments(a).forEach(function(r){if(r.pk===pk){out.items.push({a:a,row:r});out.total=Math.round((out.total+r.amount)*100)/100}});
+    advInstallments(a).forEach(function(r){if(pkNum(r.pk)===pkNum(pk)){out.items.push({a:a,row:r});out.total=Math.round((out.total+r.amount)*100)/100}});
   });
   return out;
 }
@@ -537,16 +545,21 @@ function renderAdvances(){
   if(!A.length){box.innerHTML='<p class="hint" style="margin:0">مفيش سلفات مسجلة. سجّل سلفة من فوق وهتتوزّع على 10 شهور.</p>';return}
   var now=currentPk();
   box.innerHTML=A.map(function(a,idx){
-    var rows=advInstallments(a),paid=rows.filter(function(r){return r.pk<now}).length,
-        left=Math.round(rows.reduce(function(sm,r){return r.pk>=now?sm+r.amount:sm},0)*100)/100;
+    var nowN=pkNum(now),rows=advInstallments(a),paid=rows.filter(function(r){return pkNum(r.pk)<nowN}).length,
+        left=Math.round(rows.reduce(function(sm,r){return pkNum(r.pk)>=nowN?sm+r.amount:sm},0)*100)/100;
     var tbl=rows.map(function(r){
-      var st=r.pk<now?"متخصم":(r.pk===now?"الشهر ده":"لسه");
-      return '<tr'+(r.pk===now?' class="today"':'')+'><td class="num">'+pkText(r.pk)+'</td><td class="num">'+fmt(r.amount)+'</td><td>'+st+'</td></tr>';
+      var st=pkNum(r.pk)<nowN?"متخصم":(pkNum(r.pk)===nowN?"الشهر ده":"لسه");
+      return '<tr'+(pkNum(r.pk)===nowN?' class="today"':'')+'><td class="num">'+pkText(r.pk)+'</td><td class="num">'+fmt(r.amount)+'</td><td>'+st+'</td></tr>';
     }).join("");
+    var rest=rows.filter(function(r){return pkNum(r.pk)>=nowN}).length;
+    var restTxt=rest>0?("فاضل "+rest+(rest===1?" شهر":" شهور")):"خلصت";
     return '<div class="slip" style="margin-bottom:18px">'+
-      '<div class="ln"><div>سلفة '+fmt(+a.amount||0)+(a.note?'<small>'+a.note+'</small>':'')+
-      '<small>تبدأ '+pkText(a.start)+' · متخصم '+paid+' من 10 · الباقي '+fmt(left)+'</small></div>'+
+      '<div class="ln" style="background:var(--accent-soft)"><div><b style="color:var(--accent);font-family:var(--f-display);font-size:17px">'+restTxt+'</b>'+
+      '<small>'+(rest>0?"من أصل 10 شهور · الباقي "+fmt(left):"السلفة اتخصمت كلها")+'</small></div>'+
       '<div class="v">'+fmt((+a.amount||0)/10)+' / شهر</div></div>'+
+      '<div class="ln"><div>سلفة '+fmt(+a.amount||0)+(a.note?'<small>'+a.note+'</small>':'')+
+      '<small>أول خصم '+pkText(a.start)+' · متخصم '+paid+' من 10</small></div>'+
+      '<div class="v">'+fmt(+a.amount||0)+'</div></div>'+
       '<div class="tw" style="border:0;border-radius:0"><table style="min-width:0"><thead><tr><th>الشهر</th><th>الخصم</th><th>الحالة</th></tr></thead><tbody>'+tbl+'</tbody></table></div>'+
       '<div class="row" style="padding:10px 14px"><button class="x" data-adv-del="'+idx+'">مسح السلفة</button></div>'+
     '</div>';
@@ -556,7 +569,7 @@ function advPreview(){
   var amt=+$("a-amount").value||0,st=$("a-start").value;
   if(!(amt>0)){$("a-preview").textContent="";return}
   var t="الخصم الشهري: "+fmt(amt/10)+" × 10 شهور = "+fmt(amt);
-  if(/^\d{4}-\d{2}$/.test(st))t+=" · من "+pkText(st)+" إلى "+pkText(pkAdd(st,9));
+  if(/^\d{4}-\d{2}$/.test(st)){var pk0=monthToPk(st);t+=" · من "+pkText(pk0)+" إلى "+pkText(pkAdd(pk0,9))}
   $("a-preview").textContent=t;
 }
 function addAdvance(){
@@ -564,7 +577,7 @@ function addAdvance(){
   if(!(amt>0)){toast("اكتب مبلغ السلفة");return}
   if(!/^\d{4}-\d{2}$/.test(st)){toast("اختار شهر أول خصم");return}
   if(!state.advances)state.advances=[];
-  state.advances.push({id:"a"+Date.now().toString(36),amount:amt,start:st,note:note});
+  state.advances.push({id:"a"+Date.now().toString(36),amount:amt,start:monthToPk(st),note:note});
   $("a-amount").value="";$("a-note").value="";$("a-preview").textContent="";
   persist();renderAdvances();renderQuery();toast("اتضافت السلفة");
 }
