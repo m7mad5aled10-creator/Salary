@@ -222,7 +222,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
 <div id="v-adv" class="view" hidden>
   <section class="panel">
     <h2>إضافة سلفة</h2>
-    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة وشهر أول قبض: المرتب اللي بيتقبض 1 أغسطس هو مرتب يوليو، فالخصم بيقع على فترة يوليو. البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الشهر.</p>
+    <p class="hint" style="margin-top:0">اكتب مبلغ السلفة وشهر أول قبض: الخصم بيقع على فترة الشهر اللي بتتقبض فيه، أول قبض 1 أغسطس ⇒ أول خصم على فترة أغسطس (21 يوليو – 20 أغسطس). البرنامج بيقسّمها على 10 شهور، كل شهر 10% من المبلغ، والخصم بيظهر في المرتب المستحق بتاع الفترة.</p>
     <div class="grid">
       <div><label for="a-amount">مبلغ السلفة</label><input type="number" inputmode="decimal" id="a-amount" min="0" step="any" placeholder="مثلًا 10000"></div>
       <div><label for="a-start">شهر أول قبض</label><input type="month" id="a-start"></div>
@@ -298,7 +298,7 @@ tr.today td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
       قيمة اليوم = (الأساسي + البدل) ÷ عدد أيام الشهر. سعر ساعة السهر = قيمة اليوم ÷ 8.<br>
       الراحات المسموحة = الراحات الشهرية (8) + الإجازات الرسمية. أي راحة ما أخدتهاش بتتحسب يوم عمل إضافي بقيمة يوم، وبتتضاف في آخر الفترة.<br>
       بدل الساحل = (بدل الساحل ÷ أيام الساحل) × أيام الحضور، وتشمل إذن السفر والمأمورية.<br>
-      المرتب المستحق = الصافي + البدل + الإضافي + السهر + بدل الساحل − الخصومات (الغياب والتأخير والسلفة).<br>خصم السلفة = مبلغ السلفة ÷ 10، بيتخصم كل شهر على مرتب الشهر اللي قبل يوم القبض، لمدة 10 شهور.
+      المرتب المستحق = الصافي + البدل + الإضافي + السهر + بدل الساحل − الخصومات (الغياب والتأخير والسلفة).<br>خصم السلفة = مبلغ السلفة ÷ 10، بيتخصم كل شهر على فترة الشهر اللي بيتقبض فيه، لمدة 10 شهور.
     </p>
   </section>
 </div>
@@ -480,7 +480,7 @@ function line(label,sub,val,minus){return '<div class="ln'+(minus?' minus':'')+'
 function renderQuery(){
   var R=periodRange(per.y,per.m),pk=per.y+"-"+per.m,c=compute(R,(state.periods[pk]||{}).hol,pk);
   $("p-hol").value=c.hol||"";$("p-allowed").textContent="الراحات المسموحة في الفترة دي: "+c.allowedRest+" يوم ("+(+state.settings.rest||0)+" + "+c.hol+" إجازة رسمية)";
-  $("p-title").textContent="فترة "+MONTHS[per.m];
+  $("p-title").textContent="فترة "+payText(pk);
   $("p-range").textContent="من "+dispDate(R.start)+" إلى "+dispDate(R.end)+" "+R.end.getFullYear();
   $("p-prog").textContent="تم تسجيل "+c.recorded+" يوم من "+c.total+(c.total-c.recorded?" · باقي "+(c.total-c.recorded)+" لم يُسجَّل":"");
   $("p-bar").style.width=(100*c.recorded/c.total)+"%";
@@ -570,7 +570,7 @@ function renderAdvances(){
       '<small>'+(rest>0?"من أصل 10 شهور · الباقي "+fmt(left):"السلفة اتخصمت كلها")+'</small></div>'+
       '<div class="v">'+fmt((+a.amount||0)/10)+' / شهر</div></div>'+
       '<div class="ln"><div>سلفة '+fmt(+a.amount||0)+(a.note?'<small>'+a.note+'</small>':'')+
-      '<small>أول خصم: مرتب '+pkText(a.start)+' (بيتقبض 1 '+payText(a.start)+') · متخصم '+paid+' من 10</small></div>'+
+      '<small>أول خصم: فترة '+payText(a.start)+' (المرتب بيتقبض 1 '+payText(a.start)+') · متخصم '+paid+' من 10</small></div>'+
       '<div class="v">'+fmt(+a.amount||0)+'</div></div>'+
       '<div class="row" style="padding:10px 14px"><button class="x" data-adv-del="'+idx+'">مسح السلفة</button></div>'+
     '</div>';
@@ -580,7 +580,7 @@ function advPreview(){
   var amt=+$("a-amount").value||0,st=$("a-start").value;
   if(!(amt>0)){$("a-preview").textContent="";return}
   var t="الخصم الشهري: "+fmt(amt/10)+" × 10 شهور = "+fmt(amt);
-  if(/^\d{4}-\d{2}$/.test(st)){var pk0=monthToPk(st);t+=" · أول خصم على مرتب "+pkText(pk0)+" (بيتقبض 1 "+payText(pk0)+") · آخر خصم مرتب "+pkText(pkAdd(pk0,9))}
+  if(/^\d{4}-\d{2}$/.test(st)){var pk0=monthToPk(st);t+=" · أول خصم: فترة "+payText(pk0)+" · آخر خصم: فترة "+payText(pkAdd(pk0,9))}
   $("a-preview").textContent=t;
 }
 function addAdvance(){
@@ -626,7 +626,7 @@ function drawSummary(){
   /* header */
   g.fillStyle=SC.accent;g.fillRect(0,0,W,HEAD);
   g.fillStyle=SC.white;g.font="800 50px "+SUMD;g.fillText("المرتب",W-P,60);
-  g.fillStyle="rgba(255,255,255,.82)";g.font="500 23px "+SUMF;g.fillText("ملخص الفترة",W-P,108);
+  g.fillText("ملخص فترة "+payText(per.y+"-"+per.m),W-P,108);
   var nm=(S.name||"").trim();
   if(nm){g.fillStyle=SC.white;g.font="700 25px "+SUMF;g.fillText(nm,W-P,146)}
   /* period */
