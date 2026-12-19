@@ -547,10 +547,6 @@ function renderAdvances(){
   box.innerHTML=A.map(function(a,idx){
     var nowN=pkNum(now),rows=advInstallments(a),paid=rows.filter(function(r){return pkNum(r.pk)<nowN}).length,
         left=Math.round(rows.reduce(function(sm,r){return pkNum(r.pk)>=nowN?sm+r.amount:sm},0)*100)/100;
-    var tbl=rows.map(function(r){
-      var st=pkNum(r.pk)<nowN?"متخصم":(pkNum(r.pk)===nowN?"الشهر ده":"لسه");
-      return '<tr'+(pkNum(r.pk)===nowN?' class="today"':'')+'><td class="num">'+pkText(r.pk)+'</td><td class="num">'+fmt(r.amount)+'</td><td>'+st+'</td></tr>';
-    }).join("");
     var rest=rows.filter(function(r){return pkNum(r.pk)>=nowN}).length;
     var restTxt=rest>0?("فاضل "+rest+(rest===1?" شهر":" شهور")):"خلصت";
     return '<div class="slip" style="margin-bottom:18px">'+
@@ -560,7 +556,6 @@ function renderAdvances(){
       '<div class="ln"><div>سلفة '+fmt(+a.amount||0)+(a.note?'<small>'+a.note+'</small>':'')+
       '<small>أول خصم '+pkText(a.start)+' · متخصم '+paid+' من 10</small></div>'+
       '<div class="v">'+fmt(+a.amount||0)+'</div></div>'+
-      '<div class="tw" style="border:0;border-radius:0"><table style="min-width:0"><thead><tr><th>الشهر</th><th>الخصم</th><th>الحالة</th></tr></thead><tbody>'+tbl+'</tbody></table></div>'+
       '<div class="row" style="padding:10px 14px"><button class="x" data-adv-del="'+idx+'">مسح السلفة</button></div>'+
     '</div>';
   }).join("");
