@@ -560,7 +560,7 @@ function renderAdvances(){
     var nowN=pkNum(now),rows=advInstallments(a),paid=rows.filter(function(r){return pkNum(r.pk)<nowN}).length,
         left=Math.round(rows.reduce(function(sm,r){return pkNum(r.pk)>=nowN?sm+r.amount:sm},0)*100)/100;
     var rest=rows.filter(function(r){return pkNum(r.pk)>=nowN}).length;
-    var restTxt=rest>0?("فاضل "+rest+(rest===1?" شهر":" شهور")):"خلصت";
+    var restTxt=rest>0?("متبقي "+rest+(rest===1?" شهر":" شهور")):"خلصت";
     return '<div class="slip" style="margin-bottom:18px">'+
       '<div class="ln" style="background:var(--accent-soft)"><div><b style="color:var(--accent);font-family:var(--f-display);font-size:17px">'+restTxt+'</b>'+
       '<small>'+(rest>0?"من أصل 10 شهور · الباقي "+fmt(left):"السلفة اتخصمت كلها")+'</small></div>'+
